@@ -14,7 +14,8 @@ MIN_RISK_ATR = float(os.getenv("MIN_RISK_ATR", "1.5"))  # ignore setups with SL 
 REQUIRE_SMT = os.getenv("REQUIRE_SMT", "0") == "1"
 INFO_MSGS = os.getenv("INFO_MSGS", "1") == "1"
 BEAT_H = float(os.getenv("BEAT_HOURS", "4"))
-FRESH_MIN = 60
+FRESH_MIN = 60                              # newer than this = "live" alert
+LOOKBACK_MIN = 480                          # missed CISD signals up to 8h old are still delivered (marked late)
 TZ = "America/New_York"                    # H4 candles open 17,21,01,05,09,13 NY (= TradingView FX)
 H4_SHIFT, H4, M15 = pd.Timedelta(hours=1), pd.Timedelta(hours=4), pd.Timedelta(minutes=15)
 KEY, TOKEN, CHAT = os.getenv("TWELVEDATA_KEY"), os.getenv("TG_TOKEN"), os.getenv("TG_CHAT")
@@ -231,8 +232,8 @@ def tk(ts):  # NY time string -> Tashkent HH:MM
 def smt_txt(sym, v):
     return "—" if v is None else (f"✅ ({PAIR[sym]})" if v else "❌")
 
-def fresh(ts):
-    return (pd.Timestamp.now(TZ).tz_localize(None) - pd.Timestamp(ts)) <= pd.Timedelta(minutes=FRESH_MIN)
+def age_min(ts):
+    return (pd.Timestamp.now(TZ).tz_localize(None) - pd.Timestamp(ts)).total_seconds() / 60
 
 def make_signal(e):
     bull = e["side"] == "buy"
@@ -258,21 +259,27 @@ def main():
     sigs = {s["id"]: s for s in st["signals"]}
     pend = {p["id"]: p for p in st["pending"]}
     seen = list(st.get("seen", []))
-    dfs = {}
+    dfs, errs, last_err = {}, [], st.get("last_err", "")
     for sym in SYMBOLS:
         try:
             dfs[sym] = fetch(sym)
         except Exception as ex:
             print(sym, "ERR", ex)
+            errs.append(f"{sym}: {str(ex)[:150]}")
         time.sleep(1)
+    if errs and (not last_err or (now - datetime.fromisoformat(last_err)).total_seconds() > 7200):
+        tg("⚠️ Ma'lumot olishda xato:\n" + "\n".join(errs), count=False)
+        last_err = now.isoformat()
     for sym, df in dfs.items():
         for s in [s for s in sigs.values() if s["sym"] == sym and s["status"] == "active"]:
             if monitor(df, s):
                 icon = {"tp": "✅ TP", "sl": "❌ SL", "be": "➖ BE"}[s["status"]]
                 tg(f"{icon} <b>{sym}</b> {s['side'].upper()} ({s['mode']})\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)", sym)
         for e in simulate(sym, df, dfs.get(PAIR[sym])):
-            if not fresh(e["t"]):
+            age = age_min(e["t"])
+            if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("early", "cisd")):
                 continue
+            late = age > FRESH_MIN                      # bot was offline -> catch up
             side, h4, kind = e["side"], e["h4"], e["kind"]
             eid = "|".join([kind, sym, side, h4] + ([e["t"]] if kind in ("early", "cisd") else []))
             if eid in seen:
@@ -293,10 +300,14 @@ def main():
                 if not sg:
                     continue
                 sigs[sg["id"]] = sg
+                if late and monitor(df, sg):            # already finished while offline -> history only
+                    continue
                 bull = side == "buy"
                 proj = " · ".join(f"-{k:g}: {fmt(sym, sg['cisd'] + (k if bull else -k) * sg['rng'])}" for k in LEVELS)
                 rr = abs(sg["tp"] - sg["entry"]) / abs(sg["entry"] - sg["sl"])
                 tag = "⚠️ ERTA CISD (H4 hali yopilmagan)" if kind == "early" else "✅ CISD (C2 yopilgan)"
+                if late:
+                    tag += f"\n⏱ {int(age)} daqiqa oldin shakllangan (bot kech ishladi). Hozirgi narx: {fmt(sym, df.close.iloc[-1])}"
                 tg(f"🚨 <b>{sym} {S}</b>\n{tag}\nSMT: {smt_txt(sym, sg['smt'])}\n\n"
                    f"Entry {fmt(sym, sg['entry'])}\nSL {fmt(sym, sg['sl'])}\nTP {fmt(sym, sg['tp'])} (RR {rr:.1f})\n\n"
                    f"Proyeksiya: {proj}\n🕐 {tk(sg['t'])} (Toshkent)", sym)
@@ -313,9 +324,10 @@ def main():
         beat = now.isoformat()
     elif BEAT_H > 0 and due:
         n = sum(1 for x in sigs.values() if x["status"] == "active")
-        tg(random.choice(CHEER) + f"\n\nKuzatilmoqda: {', '.join(SYMBOLS)}\nFaol signallar: {n}", count=False)
+        lb = f"\nOxirgi M15 sham: {tk(next(iter(dfs.values())).index[-1] + M15)} (Toshkent)" if dfs else ""
+        tg(random.choice(CHEER) + f"\n\nKuzatilmoqda: {', '.join(SYMBOLS)}\nFaol signallar: {n}{lb}", count=False)
         beat = now.isoformat()
-    new = dict(v=2, last_beat=beat, seen=seen[-600:],
+    new = dict(v=2, last_beat=beat, last_err=last_err, seen=seen[-600:],
                signals=sorted(sigs.values(), key=lambda x: x["t"])[-200:],
                pending=sorted(pend.values(), key=lambda x: x["t"])[-40:])
     if {k: new[k] for k in new} != {k: st.get(k) for k in new}:

@@ -14,16 +14,21 @@ a{color:inherit}.tp{color:var(--g)}.sl{color:var(--r)}.be{color:var(--y)}.n{font
 <h2>TARIX</h2><div id="h"></div>
 <script>
 const TV={"EUR/USD":"EURUSD","GBP/USD":"GBPUSD","XAU/USD":"XAUUSD","XAG/USD":"XAGUSD"};
+const NYF=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"});
+const TKF=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tashkent",hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
+const nyOff=t=>{const p=NYF.formatToParts(new Date(t)),g=k=>+p.find(x=>x.type===k).value;return Date.UTC(g("year"),g("month")-1,g("day"),g("hour"),g("minute"))-t};
+function tk(s){const m=String(s||"").match(/(\d+)-(\d+)-(\d+)[ T](\d+):(\d+)/);if(!m)return s||"—";const[,y,mo,d,h,mi]=m.map(Number),g=Date.UTC(y,mo-1,d,h,mi);let u=g-nyOff(g);u=g-nyOff(u);return TKF.format(new Date(u))}
+function tkUtc(s){const m=String(s||"").match(/(\d+)-(\d+)-(\d+) (\d+):(\d+)/);return m?TKF.format(new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]))):"—"}
 const f=x=>(+x).toPrecision(6).replace(/\.?0+$/,"");
 const link=s=>`<a href="https://www.tradingview.com/chart/?symbol=OANDA:${TV[s]}" target="_blank"><b>${s}</b></a>`;
 const card=(s,h)=>`<div class="card"><div class="row"><span>${link(s.sym)} <span class="${s.side}">${s.side.toUpperCase()}</span> <span class="s">${s.mode==="early"?"erta CISD":"CISD"}</span> ${s.smt===true?'<span class="buy">SMT✓</span>':''}</span>
 <span class="${s.status}">${h?s.status.toUpperCase():"ACTIVE"}</span></div>
-<div class="s n">Entry ${f(s.entry)} · SL ${f(s.sl)} · TP ${f(s.tp)}</div><div class="s">${s.t}</div></div>`;
+<div class="s n">Entry ${f(s.entry)} · SL ${f(s.sl)} · TP ${f(s.tp)}</div><div class="s">${tk(s.t)} (UTC+5)</div></div>`;
 fetch("signals.json?"+Date.now()).then(r=>r.json()).then(d=>{
- u.textContent="Oxirgi o'zgarish: "+(d.updated||"—");
+ u.textContent="Oxirgi o'zgarish: "+(d.updated?tkUtc(d.updated)+" (UTC+5)":"—");
  const act=d.signals.filter(s=>s.status=="active").reverse(),his=d.signals.filter(s=>s.status!="active").reverse();
  a.innerHTML=act.map(s=>card(s)).join("")||'<div class="s">Hozircha yo\'q</div>';
- p.innerHTML=d.pending.slice(-8).reverse().map(x=>`<div class="card"><div class="row"><span>${link(x.sym)} <span class="${x.side}">${x.side.toUpperCase()}</span></span><span class="s n">${x.smt===true?'<span class="buy">SMT✓</span> ':''}level ${f(x.level)}</span></div><div class="s">${x.t}</div></div>`).join("")||'<div class="s">Yo\'q</div>';
+ p.innerHTML=d.pending.slice(-8).reverse().map(x=>`<div class="card"><div class="row"><span>${link(x.sym)} <span class="${x.side}">${x.side.toUpperCase()}</span></span><span class="s n">${x.smt===true?'<span class="buy">SMT✓</span> ':''}level ${f(x.level)}</span></div><div class="s">${tk(x.t)} (UTC+5)</div></div>`).join("")||'<div class="s">Yo\'q</div>';
  h.innerHTML=his.map(s=>card(s,1)).join("")||'<div class="s">Hozircha yo\'q</div>';
 });
 </script></body></html>

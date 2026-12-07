@@ -1,34 +1,120 @@
-<!doctype html><html lang="uz"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>H4 Sweep Model-1</title>
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H4 Sweep — SHIFT ◆ Signals</title>
 <style>
-:root{--bg:#0e1116;--c:#171b22;--t:#e6e8eb;--m:#8b93a1;--g:#26a269;--r:#e5484d;--y:#d9a441}
-body{margin:0;padding:12px;background:var(--bg);color:var(--t);font:14px system-ui,sans-serif}
-h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;color:var(--m);margin:18px 0 8px;letter-spacing:.06em}
-.s{color:var(--m);font-size:12px}.card{background:var(--c);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-.row{display:flex;justify-content:space-between;gap:8px}.buy{color:var(--g)}.sell{color:var(--r)}
-a{color:inherit}.tp{color:var(--g)}.sl{color:var(--r)}.be{color:var(--y)}.n{font-variant-numeric:tabular-nums}
+:root{--bg:#0b0e11;--panel:#12161c;--panel2:#171c24;--bd:#1f2631;--tx:#d7dde6;--mu:#7a8699;--buy:#2ebd85;--sell:#f6465d;--blue:#2962ff;--red:#f23645;--amb:#f0b90b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#0d1015;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.5px}.brand i{font-style:normal;color:var(--blue)}.brand u{text-decoration:none;color:var(--red)}
+.st{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mu)}.dot.ok{background:var(--buy)}.dot.err{background:var(--sell)}
+.sp{flex:1}
+button,input{font:inherit;color:var(--tx);background:var(--panel2);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:#34405a}
+.tape{overflow:hidden;white-space:nowrap;background:#0d1015;border-bottom:1px solid var(--bd);padding:7px 0}
+.tape .in{display:inline-block;padding-left:100%;animation:sc 60s linear infinite}.tape:hover .in{animation-play-state:paused}
+@keyframes sc{to{transform:translateX(-100%)}}
+.ti{margin-right:34px}.ti b.buy{color:var(--buy)}.ti b.sell{color:var(--sell)}
+main{padding:16px;max-width:1280px;margin:0 auto}
+h2{font-size:12px;letter-spacing:1.5px;color:var(--mu);margin:22px 0 10px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.stat span{color:var(--mu);font-size:11px;display:block}.stat b{font-size:18px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.chip{padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--bd);cursor:pointer;color:var(--mu)}
+.chip.on{color:var(--tx);border-color:var(--blue);background:#14203f}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--bd);border-left:3px solid var(--mu);border-radius:8px;padding:12px}
+.card.buy{border-left-color:var(--buy)}.card.sell{border-left-color:var(--sell)}
+.ch{display:flex;align-items:center;gap:8px}.sym{font-weight:700;font-size:15px}
+.tag{font-size:10px;padding:2px 6px;border-radius:4px;background:var(--panel2);border:1px solid var(--bd);color:var(--mu)}
+.tag.smt{color:var(--buy);border-color:rgba(46,189,133,.4)}.tag.er{color:var(--amb);border-color:rgba(240,185,11,.4)}
+.side{margin-left:auto;font-weight:700;padding:2px 8px;border-radius:4px}
+.side.buy{background:rgba(46,189,133,.15);color:var(--buy)}.side.sell{background:rgba(246,70,93,.15);color:var(--sell)}
+.dotb{font-size:14px}.dotb.buy{color:var(--blue)}.dotb.sell{color:var(--red)}
+.meta{color:var(--mu);font-size:11px;margin:4px 0 8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.g div{background:var(--panel2);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;cursor:pointer}
+.g div:hover{border-color:#34405a}.g small{display:block;color:var(--mu);font-size:10px}
+.g .sl b{color:var(--sell)}.g .tp b{color:var(--buy)}
+.foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--mu)}
+.badge{padding:1px 7px;border-radius:4px;font-weight:600}
+.badge.active{background:#1d2a45;color:#7aa2ff}.badge.tp{background:rgba(46,189,133,.25);color:var(--buy)}
+.badge.sl{background:rgba(246,70,93,.2);color:var(--sell)}.badge.be{background:rgba(240,185,11,.18);color:var(--amb)}
+.pos{color:var(--buy)}.neg{color:var(--sell)}
+.tw{overflow:auto;background:var(--panel);border:1px solid var(--bd);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{color:var(--mu);font-size:11px;font-weight:600;position:sticky;top:0;background:var(--panel)}
+.empty{color:var(--mu);padding:20px;text-align:center;background:var(--panel);border:1px dashed var(--bd);border-radius:8px}
+.foot2{color:var(--mu);font-size:11px;margin:26px 0 8px;line-height:1.6}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--bd);padding:8px 14px;border-radius:8px;display:none;z-index:60}
 </style></head><body>
-<h1>H4 Sweep · M15 CISD / Model-1</h1><div class="s" id="u">...</div>
-<h2>FAOL SIGNALLAR</h2><div id="a"></div>
-<h2>KUTILAYOTGAN SWEEPLAR</h2><div id="p"></div>
-<h2>TARIX</h2><div id="h"></div>
+<div class="top">
+  <div class="brand"><i>●</i> H4 <u>◆</u> SWEEP SIGNALS</div>
+  <div class="st"><span class="dot" id="sd"></span><span id="stx">—</span></div>
+  <div class="sp"></div>
+  <button id="bRef">↻ Yangilash</button><button id="bExp">📤 Tahlil</button>
+</div>
+<div class="tape"><div class="in" id="tape">yuklanmoqda…</div></div>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="bar" id="bar">
+    <span class="chip on" data-k="mode" data-v="">Hammasi</span><span class="chip" data-k="mode" data-v="cisd">CISD ✓</span><span class="chip" data-k="mode" data-v="early">Erta CISD</span>
+    <span style="width:10px"></span>
+    <span class="chip on" data-k="side" data-v="">BUY+SELL</span><span class="chip" data-k="side" data-v="buy">BUY</span><span class="chip" data-k="side" data-v="sell">SELL</span>
+    <span style="width:10px"></span>
+    <span class="chip on" data-k="sym" data-v="">Barcha juft</span><span class="chip" data-k="sym" data-v="EUR/USD">EUR/USD</span><span class="chip" data-k="sym" data-v="GBP/USD">GBP/USD</span><span class="chip" data-k="sym" data-v="XAU/USD">XAU/USD</span><span class="chip" data-k="sym" data-v="XAG/USD">XAG/USD</span>
+    <span style="width:10px"></span>
+    <span class="chip" data-k="smt" data-v="1">Faqat SMT ✓</span>
+  </div>
+  <h2>FAOL SIGNALLAR</h2><div class="cards" id="cards"></div>
+  <h2>KUTILAYOTGAN SWEEPLAR (C1 ichiga qaytgan, CISD kutilmoqda)</h2><div class="cards" id="pend"></div>
+  <h2>TARIX (TP / SL / BE)</h2>
+  <div class="tw"><table><thead><tr><th>Vaqt</th><th>Symbol</th><th>Tur</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th><th>RR</th><th>Natija</th><th>R</th><th>Yopilgan</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div class="foot2"><b>CISD ✓</b> = H4 sham C1 ichiga yopilgandan keyin M15 CISD tasdiqlangan. <b>Erta CISD</b> = H4 hali yopilmagan paytda CISD (xavfliroq). <b>SMT ✓</b> = juft aktiv C1 ekstremumini olmagan (EURUSD↔GBPUSD, XAU↔XAG). Entry — CISD yopilishi, SL — C2 ekstremumi, TP — TTFM proyeksiya −2. 1R da SL entryga suriladi (BE). Vaqtlar Toshkent (UTC+5). Ma'lumot har 15 daqiqada yangilanadi; bu moliyaviy maslahat emas.</div>
+</main>
+<div class="toast" id="toast"></div>
 <script>
-const TV={"EUR/USD":"EURUSD","GBP/USD":"GBPUSD","XAU/USD":"XAUUSD","XAG/USD":"XAGUSD"};
+const $=s=>document.querySelector(s),TV={"EUR/USD":"EURUSD","GBP/USD":"GBPUSD","XAU/USD":"XAUUSD","XAG/USD":"XAGUSD"};
 const NYF=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"});
-const TKF=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tashkent",hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
+const TKF=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Tashkent",hourCycle:"h23",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const nyOff=t=>{const p=NYF.formatToParts(new Date(t)),g=k=>+p.find(x=>x.type===k).value;return Date.UTC(g("year"),g("month")-1,g("day"),g("hour"),g("minute"))-t};
-function tk(s){const m=String(s||"").match(/(\d+)-(\d+)-(\d+)[ T](\d+):(\d+)/);if(!m)return s||"—";const[,y,mo,d,h,mi]=m.map(Number),g=Date.UTC(y,mo-1,d,h,mi);let u=g-nyOff(g);u=g-nyOff(u);return TKF.format(new Date(u))}
-function tkUtc(s){const m=String(s||"").match(/(\d+)-(\d+)-(\d+) (\d+):(\d+)/);return m?TKF.format(new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]))):"—"}
+const fm=d=>{const p=Object.fromEntries(TKF.formatToParts(d).map(x=>[x.type,x.value]));return p.day+"."+p.month+" "+p.hour+":"+p.minute};
+const tk=s=>{const m=String(s||"").match(/(\d+)-(\d+)-(\d+)[ T](\d+):(\d+)/);if(!m)return"—";const[,y,mo,d,h,mi]=m.map(Number),g=Date.UTC(y,mo-1,d,h,mi);let u=g-nyOff(g);u=g-nyOff(u);return fm(new Date(u))};
+const tkU=s=>{const m=String(s||"").match(/(\d+)-(\d+)-(\d+) (\d+):(\d+)/);return m?fm(new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]))):"—"};
 const f=x=>(+x).toPrecision(6).replace(/\.?0+$/,"");
-const link=s=>`<a href="https://www.tradingview.com/chart/?symbol=OANDA:${TV[s]}" target="_blank"><b>${s}</b></a>`;
-const card=(s,h)=>`<div class="card"><div class="row"><span>${link(s.sym)} <span class="${s.side}">${s.side.toUpperCase()}</span> <span class="s">${s.mode==="early"?"erta CISD":"CISD"}</span> ${s.smt===true?'<span class="buy">SMT✓</span>':''}</span>
-<span class="${s.status}">${h?s.status.toUpperCase():"ACTIVE"}</span></div>
-<div class="s n">Entry ${f(s.entry)} · SL ${f(s.sl)} · TP ${f(s.tp)}</div><div class="s">${tk(s.t)} (UTC+5)</div></div>`;
-fetch("signals.json?"+Date.now()).then(r=>r.json()).then(d=>{
- u.textContent="Oxirgi o'zgarish: "+(d.updated?tkUtc(d.updated)+" (UTC+5)":"—");
- const act=d.signals.filter(s=>s.status=="active").reverse(),his=d.signals.filter(s=>s.status!="active").reverse();
- a.innerHTML=act.map(s=>card(s)).join("")||'<div class="s">Hozircha yo\'q</div>';
- p.innerHTML=d.pending.slice(-8).reverse().map(x=>`<div class="card"><div class="row"><span>${link(x.sym)} <span class="${x.side}">${x.side.toUpperCase()}</span></span><span class="s n">${x.smt===true?'<span class="buy">SMT✓</span> ':''}level ${f(x.level)}</span></div><div class="s">${tk(x.t)} (UTC+5)</div></div>`).join("")||'<div class="s">Yo\'q</div>';
- h.innerHTML=his.map(s=>card(s,1)).join("")||'<div class="s">Hozircha yo\'q</div>';
-});
+const tv=s=>`https://www.tradingview.com/chart/?symbol=OANDA:${TV[s]}`;
+const risk=g=>Math.abs(g.entry-g.sl),rr=g=>Math.abs(g.tp-g.entry)/risk(g);
+const R=g=>g.status==="tp"?rr(g):g.status==="sl"?-1:0;
+const F={mode:"",side:"",sym:"",smt:""};let D={signals:[],pending:[],updated:""};
+const vis=g=>(!F.mode||g.mode===F.mode)&&(!F.side||g.side===F.side)&&(!F.sym||g.sym===F.sym)&&(!F.smt||g.smt===true);
+const sgn=x=>(x>=0?"+":"")+x.toFixed(2);
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",1400)}
+function render(){
+  const V=D.signals.filter(vis).sort((a,b)=>b.t<a.t?-1:1),open=V.filter(g=>g.status==="active"),cl=V.filter(g=>g.status!=="active");
+  const w=cl.filter(g=>g.status==="tp").length,l=cl.filter(g=>g.status==="sl").length,b=cl.filter(g=>g.status==="be").length,tot=cl.reduce((a,g)=>a+R(g),0);
+  const sm=cl.filter(g=>g.smt===true),sw=sm.filter(g=>g.status==="tp").length,sl2=sm.filter(g=>g.status==="sl").length;
+  $("#tape").innerHTML=V.slice(0,14).map(g=>`<span class="ti"><b class="${g.side}">● ${g.side.toUpperCase()}</b> ${g.sym} <span style="color:var(--mu)">${g.mode==="early"?"erta":"CISD"}</span> ${f(g.entry)}</span>`).join("")||'<span class="ti" style="color:var(--mu)">hozircha signal yo\'q</span>';
+  $("#stats").innerHTML=[["Faol",open.length],["Yopilgan",cl.length],["TP / SL / BE",w+" / "+l+" / "+b],["Win-rate",(w+l)?Math.round(w/(w+l)*100)+"%":"—"],["Jami natija (R)",`<span class="${tot>=0?"pos":"neg"}">${sgn(tot)}R</span>`],["SMT ✓ (TP / SL)",sw+" / "+sl2]].map(([a,c])=>`<div class="stat"><span>${a}</span><b>${c}</b></div>`).join("");
+  $("#cards").innerHTML=open.length?open.map(g=>`<div class="card ${g.side}"><div class="ch"><span class="dotb ${g.side}">●</span><a class="sym" href="${tv(g.sym)}" target="_blank">${g.sym}</a><span class="tag ${g.mode==="early"?"er":""}">${g.mode==="early"?"ERTA CISD":"CISD ✓"}</span>${g.smt===true?'<span class="tag smt">SMT ✓</span>':""}<span class="side ${g.side}">${g.side.toUpperCase()}</span></div>
+<div class="meta">${tk(g.t)} (UTC+5) · H4 ${tk(g.h4)}</div>
+<div class="g"><div data-c="${g.entry}"><small>ENTRY</small><b>${f(g.entry)}</b></div><div class="sl" data-c="${g.sl_cur||g.sl}"><small>${g.sl_cur&&g.sl_cur===g.entry?"SL (BE)":"SL"}</small><b>${f(g.sl_cur||g.sl)}</b></div><div class="tp" data-c="${g.tp}"><small>TP (−2 proyeksiya)</small><b>${f(g.tp)}</b></div><div><small>RR</small><b>${rr(g).toFixed(1)}</b></div></div>
+<div class="foot"><span class="badge active">FAOL</span><span>risk ${f(risk(g))}</span></div></div>`).join(""):'<div class="empty" style="grid-column:1/-1">Hozircha faol signal yo\'q</div>';
+  const P=D.pending.filter(p=>(!F.side||p.side===F.side)&&(!F.sym||p.sym===F.sym)&&(!F.smt||p.smt===true)).slice(-8).reverse();
+  $("#pend").innerHTML=P.length?P.map(p=>`<div class="card ${p.side}"><div class="ch"><span class="dotb ${p.side}">●</span><a class="sym" href="${tv(p.sym)}" target="_blank">${p.sym}</a>${p.smt===true?'<span class="tag smt">SMT ✓</span>':""}<span class="side ${p.side}">${p.side.toUpperCase()}</span></div><div class="meta">${tk(p.t)} (UTC+5) · C1 level <b style="color:var(--tx)">${f(p.level)}</b></div></div>`).join(""):'<div class="empty" style="grid-column:1/-1">Yo\'q</div>';
+  $("#hist").innerHTML=cl.length?cl.map(g=>`<tr><td>${tk(g.t)}</td><td><a href="${tv(g.sym)}" target="_blank">${g.sym}</a></td><td>${g.mode==="early"?"erta":"CISD"}${g.smt===true?" · SMT":""}</td><td class="${g.side==="buy"?"pos":"neg"}">${g.side.toUpperCase()}</td><td>${f(g.entry)}</td><td>${f(g.sl)}</td><td>${f(g.tp)}</td><td>${rr(g).toFixed(1)}</td><td><span class="badge ${g.status}">${g.status.toUpperCase()}</span></td><td class="${R(g)>0?"pos":R(g)<0?"neg":""}">${sgn(R(g))}R</td><td>${tk(g.closed)}</td></tr>`).join(""):'<tr><td colspan="11" class="empty">Hozircha yo\'q</td></tr>';
+  $("#stx").textContent=D.updated?"oxirgi o'zgarish "+tkU(D.updated)+" (UTC+5)":"—";
+}
+function report(){
+  const c=D.signals.filter(g=>g.status!=="active"),L=a=>{const t=a.reduce((s,g)=>s+R(g),0),w=a.filter(g=>g.status==="tp").length,l=a.filter(g=>g.status==="sl").length;return `${a.length} savdo, TP ${w} / SL ${l} / BE ${a.length-w-l}, ${sgn(t)}R, win ${(w+l)?Math.round(w/(w+l)*100):0}%`};
+  const by=(fn)=>{const m={};c.forEach(g=>(m[fn(g)]=m[fn(g)]||[]).push(g));return Object.entries(m).map(([k,v])=>"  "+k+": "+L(v)).join("\n")};
+  return `H4 SWEEP SIGNALS — TAHLIL\nJami: ${L(c)}\n\nTur bo'yicha:\n${by(g=>g.mode==="early"?"erta CISD":"CISD")}\n\nSMT bo'yicha:\n${by(g=>g.smt===true?"SMT ✓":g.smt===false?"SMT ✗":"SMT —")}\n\nJuft bo'yicha:\n${by(g=>g.sym)}\n\nTomon bo'yicha:\n${by(g=>g.side)}`}
+async function load(){try{const r=await fetch("signals.json?"+Date.now());D=await r.json();$("#sd").className="dot ok";render()}catch(e){$("#sd").className="dot err";$("#stx").textContent="signals.json o'qilmadi"}}
+document.addEventListener("click",e=>{const c=e.target.closest(".chip");if(c){const k=c.dataset.k;F[k]=(k==="smt"&&c.classList.contains("on"))?"":c.dataset.v;document.querySelectorAll(`.chip[data-k=${k}]`).forEach(x=>x.classList.toggle("on",x.dataset.v===F[k]&&(k!=="smt"||F.smt)));if(k==="smt"&&!F.smt)c.classList.remove("on");render();return}
+  const g=e.target.closest(".g div[data-c]");if(g){navigator.clipboard&&navigator.clipboard.writeText(g.dataset.c);toast("Nusxalandi: "+g.dataset.c)}});
+$("#bRef").onclick=load;$("#bExp").onclick=()=>{const t=report();navigator.clipboard&&navigator.clipboard.writeText(t);toast("Tahlil nusxalandi");console.log(t)};
+load();setInterval(load,6e4);
 </script></body></html>

@@ -207,12 +207,12 @@ def monitor(df, s):
     return False
 
 # ---------------------------------------------------------------- telegram
-def tg(text, sym=None, count=True):
+def tg(text, sym=None, count=True, silent=False):
     if count:
         SENT[0] += 1
     if not (TOKEN and CHAT):
         print(text); return
-    body = dict(chat_id=CHAT, text=text, parse_mode="HTML")
+    body = dict(chat_id=CHAT, text=text, parse_mode="HTML", disable_notification=silent)
     btns = []
     if sym:
         btns.append({"text": "TradingView", "url": "https://www.tradingview.com/chart/?symbol=" + SYMBOLS[sym]})
@@ -224,6 +224,15 @@ def tg(text, sym=None, count=True):
 
 def fmt(sym, x):
     return f"{x:.{2 if sym == 'XAU/USD' else 3 if sym == 'XAG/USD' else 5}f}"
+
+LINE = "━━━━━━━━━━━━"
+
+def hd(icon, title, sym, side):
+    dot = "🟢" if side == "buy" else "🔴"
+    return f"{icon} <b>{title}</b>\n{dot} <b>{side.upper()} · {sym}</b>"
+
+def htag(sym, kind):
+    return f"#{kind} #{sym.replace('/', '')}"
 
 def tk(ts):  # NY time string -> Tashkent HH:MM
     t = pd.Timestamp(ts).tz_localize(TZ, ambiguous=True, nonexistent="shift_forward")
@@ -274,7 +283,8 @@ def main():
         for s in [s for s in sigs.values() if s["sym"] == sym and s["status"] == "active"]:
             if monitor(df, s):
                 icon = {"tp": "✅ TP", "sl": "❌ SL", "be": "➖ BE"}[s["status"]]
-                tg(f"{icon} <b>{sym}</b> {s['side'].upper()} ({s['mode']})\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)", sym)
+                tg(f"{icon} <b>NATIJA</b>\n{'🟢' if s['side'] == 'buy' else '🔴'} <b>{s['side'].upper()} · {sym}</b> ({s['mode']})\n"
+                   f"{LINE}\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)\n{htag(sym, 'natija')}", sym)
         for e in simulate(sym, df, dfs.get(PAIR[sym])):
             age = age_min(e["t"])
             if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("early", "cisd")):
@@ -285,12 +295,12 @@ def main():
             if eid in seen:
                 continue
             seen.append(eid)
-            S = side.upper()
             if kind == "sweep":
                 pend[f"{sym}|{side}|{h4}"] = dict(id=f"{sym}|{side}|{h4}", sym=sym, side=side, level=e["lvl"],
                                                   t=e["t"], h4=h4, smt=e["smt"])
-                tg(f"👀 <b>{sym}</b> H4 sweep ({S}) — M15 C1 ichiga qaytdi\nLevel {fmt(sym, e['lvl'])}\n"
-                   f"SMT: {smt_txt(sym, e['smt'])}\nCISD kutilmoqda", sym)
+                tg(f"{hd('👀', 'SWEEP (H4)', sym, side)}\n{LINE}\nLevel {fmt(sym, e['lvl'])}\n"
+                   f"SMT: {smt_txt(sym, e['smt'])}\nCISD kutilmoqda\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'sweep')}",
+                   sym, silent=True)
             elif kind in ("early", "cisd"):
                 if any(x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["status"] == "active" for x in sigs.values()):
                     continue
@@ -308,16 +318,20 @@ def main():
                 tag = "⚠️ ERTA CISD (H4 hali yopilmagan)" if kind == "early" else "✅ CISD (C2 yopilgan)"
                 if late:
                     tag += f"\n⏱ {int(age)} daqiqa oldin shakllangan (bot kech ishladi). Hozirgi narx: {fmt(sym, df.close.iloc[-1])}"
-                tg(f"🚨 <b>{sym} {S}</b>\n{tag}\nSMT: {smt_txt(sym, sg['smt'])}\n\n"
-                   f"Entry {fmt(sym, sg['entry'])}\nSL {fmt(sym, sg['sl'])}\nTP {fmt(sym, sg['tp'])} (RR {rr:.1f})\n\n"
-                   f"Proyeksiya: {proj}\n🕐 {tk(sg['t'])} (Toshkent)", sym)
+                tg(f"{hd('🚨', 'SIGNAL', sym, side)}\n{tag}\nSMT: {smt_txt(sym, sg['smt'])}\n{LINE}\n"
+                   f"Entry <code>{fmt(sym, sg['entry'])}</code>\nSL <code>{fmt(sym, sg['sl'])}</code>\n"
+                   f"TP <code>{fmt(sym, sg['tp'])}</code> (RR {rr:.1f})\n{LINE}\n"
+                   f"Proyeksiya: {proj}\n🕐 {tk(sg['t'])} (Toshkent)\n{htag(sym, 'signal')}", sym)
             elif kind == "c2fail":
                 if any(x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["status"] == "active" for x in sigs.values()):
-                    tg(f"⚠️ <b>{sym} {S}</b>: H4 sham C1 ichiga yopilmadi — erta signal asosi yo'q. Pozitsiyani qayta ko'r!", sym)
+                    tg(f"{hd('⚠️', 'C2 FAIL', sym, side)}\nH4 sham C1 ichiga yopilmadi, erta signal asosi yo'q. "
+                       f"Pozitsiyani qayta ko'r!\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2fail')}", sym)
             elif INFO_MSGS and kind == "c2":
-                tg(f"✅ <b>{sym}</b> C2 shakllandi ({S})\nCISD: {'✅' if e['cisd'] else 'kutilmoqda'} · SMT: {smt_txt(sym, e['smt'])}", sym)
+                tg(f"{hd('✅', 'C2 shakllandi', sym, side)}\nCISD: {'✅' if e['cisd'] else 'kutilmoqda'} · "
+                   f"SMT: {smt_txt(sym, e['smt'])}\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2')}", sym, silent=True)
             elif INFO_MSGS and kind == "c3":
-                tg(f"🎯 <b>{sym}</b> C3 shakllandi ({S})\nC4 T-Spot (C3 EQ): {fmt(sym, e['lvl'])}", sym)
+                tg(f"{hd('🎯', 'C3 shakllandi', sym, side)}\nC4 T-Spot (C3 EQ): {fmt(sym, e['lvl'])}\n"
+                   f"🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c3')}", sym, silent=True)
     beat = st.get("last_beat", "")
     due = not beat or (now - datetime.fromisoformat(beat)).total_seconds() >= BEAT_H * 3600
     if SENT[0] > 0:
@@ -325,7 +339,7 @@ def main():
     elif BEAT_H > 0 and due:
         n = sum(1 for x in sigs.values() if x["status"] == "active")
         lb = f"\nOxirgi M15 sham: {tk(next(iter(dfs.values())).index[-1] + M15)} (Toshkent)" if dfs else ""
-        tg(random.choice(CHEER) + f"\n\nKuzatilmoqda: {', '.join(SYMBOLS)}\nFaol signallar: {n}{lb}", count=False)
+        tg(random.choice(CHEER) + f"\n\nKuzatilmoqda: {', '.join(SYMBOLS)}\nFaol signallar: {n}{lb}", count=False, silent=True)
         beat = now.isoformat()
     new = dict(v=2, last_beat=beat, last_err=last_err, seen=seen[-600:],
                signals=sorted(sigs.values(), key=lambda x: x["t"])[-200:],

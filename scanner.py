@@ -12,6 +12,7 @@ LEVELS = [1, 2, 2.5, 4, 4.5]                            # projection levels show
 BE_R = float(os.getenv("BE_R", "1"))                    # SL to entry after this R (0 = off)
 MIN_RISK_ATR = float(os.getenv("MIN_RISK_ATR", "1.5"))  # ignore setups with SL tighter than this x M15 ATR
 REQUIRE_SMT = os.getenv("REQUIRE_SMT", "0") == "1"
+TDO_FILTER = os.getenv("TDO_FILTER", "0") == "1"       # X Model: sell only above / buy only below 00:00 NY open
 INFO_MSGS = os.getenv("INFO_MSGS", "1") == "1"
 BEAT_H = float(os.getenv("BEAT_HOURS", "4"))
 FRESH_MIN = 60                              # newer than this = "live" alert
@@ -234,17 +235,25 @@ def hd(icon, title, sym, side):
 def htag(sym, kind):
     return f"#{kind} #{sym.replace('/', '')}"
 
-def tk(ts):  # NY time string -> Tashkent HH:MM
-    t = pd.Timestamp(ts).tz_localize(TZ, ambiguous=True, nonexistent="shift_forward")
-    return t.tz_convert("Asia/Tashkent").strftime("%H:%M")
+def tk(ts):  # NY time string -> Tashkent HH:MM (bugun bo'lmasa dd.mm HH:MM)
+    t = pd.Timestamp(ts).tz_localize(TZ, ambiguous=True, nonexistent="shift_forward").tz_convert("Asia/Tashkent")
+    today = pd.Timestamp.now("Asia/Tashkent").date()
+    return t.strftime("%H:%M") if t.date() == today else t.strftime("%d.%m %H:%M")
 
 def smt_txt(sym, v):
     return "—" if v is None else (f"✅ ({PAIR[sym]})" if v else "❌")
 
+def tdo_txt(v):
+    return "—" if v is None else ("✅" if v else "❌")
+
+def tdo_open(df, t):  # 00:00 New York open of the day the event bar belongs to (None if bar missing)
+    d = (pd.Timestamp(t) - M15).normalize()
+    return float(df.open.loc[d]) if d in df.index else None
+
 def age_min(ts):
     return (pd.Timestamp.now(TZ).tz_localize(None) - pd.Timestamp(ts)).total_seconds() / 60
 
-def make_signal(e):
+def make_signal(e, tdo=None):
     bull = e["side"] == "buy"
     entry, sl, cisd = e["entry"], e["sl"], e["cisd"]
     risk = entry - sl if bull else sl - entry
@@ -254,7 +263,9 @@ def make_signal(e):
     tp = cisd + TP_LEVEL * rng if bull else cisd - TP_LEVEL * rng
     if (tp - entry if bull else entry - tp) <= 0:
         return None
+    tdo_ok = None if tdo is None else (sl < tdo if bull else sl > tdo)
     return dict(id=f"{e['sym']}|{e['side']}|{e['h4']}|{e['t']}", sym=e["sym"], side=e["side"], mode=e["kind"],
+                conf=True if e["kind"] == "cisd" else None, tdo_ok=tdo_ok,
                 entry=entry, sl=sl, sl_cur=sl, tp=tp, rng=rng, cisd=cisd, smt=e["smt"], t=e["t"], h4=e["h4"],
                 status="active", checked=e["t"])
 
@@ -268,6 +279,10 @@ def main():
     sigs = {s["id"]: s for s in st["signals"]}
     pend = {p["id"]: p for p in st["pending"]}
     seen = list(st.get("seen", []))
+    for s in sigs.values():                               # H4-close verdict for older signals (from seen log)
+        if "conf" not in s:
+            base = f"{s['sym']}|{s['side']}|{s['h4']}"
+            s["conf"] = True if s["mode"] == "cisd" or "c2|" + base in seen else False if "c2fail|" + base in seen else None
     dfs, errs, last_err = {}, [], st.get("last_err", "")
     for sym in SYMBOLS:
         try:
@@ -284,10 +299,11 @@ def main():
             if monitor(df, s):
                 icon = {"tp": "✅ TP", "sl": "❌ SL", "be": "➖ BE"}[s["status"]]
                 tg(f"{icon} <b>NATIJA</b>\n{'🟢' if s['side'] == 'buy' else '🔴'} <b>{s['side'].upper()} · {sym}</b> ({s['mode']})\n"
-                   f"{LINE}\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)\n{htag(sym, 'natija')}", sym)
+                   f"{LINE}\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)\n"
+                   f"Yopildi: {tk(s['closed'])}\n{htag(sym, 'natija')}", sym)
         for e in simulate(sym, df, dfs.get(PAIR[sym])):
             age = age_min(e["t"])
-            if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("early", "cisd")):
+            if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("early", "cisd", "c2", "c2fail")):
                 continue
             late = age > FRESH_MIN                      # bot was offline -> catch up
             side, h4, kind = e["side"], e["h4"], e["kind"]
@@ -306,8 +322,8 @@ def main():
                     continue
                 if REQUIRE_SMT and e["smt"] is not True:
                     continue
-                sg = make_signal(e)
-                if not sg:
+                sg = make_signal(e, tdo_open(df, e["t"]))
+                if not sg or (TDO_FILTER and sg["tdo_ok"] is False):
                     continue
                 sigs[sg["id"]] = sg
                 if late and monitor(df, sg):            # already finished while offline -> history only
@@ -315,20 +331,31 @@ def main():
                 bull = side == "buy"
                 proj = " · ".join(f"-{k:g}: {fmt(sym, sg['cisd'] + (k if bull else -k) * sg['rng'])}" for k in LEVELS)
                 rr = abs(sg["tp"] - sg["entry"]) / abs(sg["entry"] - sg["sl"])
-                tag = "⚠️ ERTA CISD (H4 hali yopilmagan)" if kind == "early" else "✅ CISD (C2 yopilgan)"
+                tag = "⚠️ ERTA CISD (H4 yopilishini kut, tasdiq/bekor xabari keladi)" if kind == "early" else "✅ CISD (C2 yopilgan)"
                 if late:
                     tag += f"\n⏱ {int(age)} daqiqa oldin shakllangan (bot kech ishladi). Hozirgi narx: {fmt(sym, df.close.iloc[-1])}"
-                tg(f"{hd('🚨', 'SIGNAL', sym, side)}\n{tag}\nSMT: {smt_txt(sym, sg['smt'])}\n{LINE}\n"
+                tg(f"{hd('🚨', 'SIGNAL', sym, side)}\n{tag}\nSMT: {smt_txt(sym, sg['smt'])} · TDO: {tdo_txt(sg['tdo_ok'])}\n{LINE}\n"
                    f"Entry <code>{fmt(sym, sg['entry'])}</code>\nSL <code>{fmt(sym, sg['sl'])}</code>\n"
                    f"TP <code>{fmt(sym, sg['tp'])}</code> (RR {rr:.1f})\n{LINE}\n"
                    f"Proyeksiya: {proj}\n🕐 {tk(sg['t'])} (Toshkent)\n{htag(sym, 'signal')}", sym)
-            elif kind == "c2fail":
-                if any(x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["status"] == "active" for x in sigs.values()):
-                    tg(f"{hd('⚠️', 'C2 FAIL', sym, side)}\nH4 sham C1 ichiga yopilmadi, erta signal asosi yo'q. "
-                       f"Pozitsiyani qayta ko'r!\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2fail')}", sym)
-            elif INFO_MSGS and kind == "c2":
-                tg(f"{hd('✅', 'C2 shakllandi', sym, side)}\nCISD: {'✅' if e['cisd'] else 'kutilmoqda'} · "
-                   f"SMT: {smt_txt(sym, e['smt'])}\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2')}", sym, silent=True)
+            elif kind in ("c2", "c2fail"):
+                ok = kind == "c2"
+                mine = [x for x in sigs.values() if x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["mode"] == "early"]
+                px = fmt(sym, df.close.iloc[-1])
+                for x in mine:
+                    x["conf"] = ok                      # H4 closed back inside C1 (True) or beyond it (False)
+                    if x["status"] != "active":
+                        continue
+                    lv = f"Entry {fmt(sym, x['entry'])} · SL {fmt(sym, x['sl_cur'])} · TP {fmt(sym, x['tp'])}\nHozirgi narx: {px}\n"
+                    if ok:
+                        tg(f"{hd('✅', 'H4 TASDIQLADI', sym, side)}\nErta CISD tasdiqlandi: H4 sham C1 ichiga yopildi.\n{LINE}\n"
+                           f"{lv}🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'tasdiq')}", sym)
+                    else:
+                        tg(f"{hd('❌', 'H4 BEKOR QILDI', sym, side)}\nH4 sham C1 ichiga yopilmadi, erta CISD asosi yo'q. "
+                           f"Pozitsiyani yop yoki qayta ko'r!\n{LINE}\n{lv}🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'bekor')}", sym)
+                if ok and INFO_MSGS and not late:
+                    tg(f"{hd('✅', 'C2 shakllandi', sym, side)}\nCISD: {'✅' if e['cisd'] else 'kutilmoqda'} · "
+                       f"SMT: {smt_txt(sym, e['smt'])}\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2')}", sym, silent=True)
             elif INFO_MSGS and kind == "c3":
                 tg(f"{hd('🎯', 'C3 shakllandi', sym, side)}\nC4 T-Spot (C3 EQ): {fmt(sym, e['lvl'])}\n"
                    f"🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c3')}", sym, silent=True)

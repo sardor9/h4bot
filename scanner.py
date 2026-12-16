@@ -277,8 +277,17 @@ def make_signal(e, tdo=None):
                 tdo_ok=tdo_ok, entry=entry, sl=sl, sl_cur=sl, tp=tp, rng=rng, cisd=cisd, smt=e["smt"],
                 t=e["t"], h4=e["h4"], status="active", checked=e["t"])
 
+def reset():
+    """Clear signals and pending sweeps. `seen` stays, so old alerts are not sent again."""
+    st = json.load(open(FILE))
+    st.update(signals=[], pending=[], updated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+    json.dump(st, open(FILE, "w"), indent=1)
+    tg("🗑 Signal tarixi tozalandi. Bot noldan boshladi.", count=False)
+
 def main():
     now = datetime.now(timezone.utc)
+    if os.getenv("RESET") == "true":
+        reset(); return
     if now.weekday() == 5 or (now.weekday() == 6 and now.hour < 21) or (now.weekday() == 4 and now.hour >= 22):
         print("market closed"); return
     st = json.load(open(FILE))

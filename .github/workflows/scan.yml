@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      reset:
+        description: "Barcha signal va tarixni o'chirish"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: scan
@@ -20,6 +25,7 @@ jobs:
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
+          RESET: ${{ inputs.reset }}
       - run: |
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"

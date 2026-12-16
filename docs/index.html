@@ -62,8 +62,6 @@ th{color:var(--mu);font-size:11px;font-weight:600;position:sticky;top:0;backgrou
 <main>
   <div class="stats" id="stats"></div>
   <div class="bar" id="bar">
-    <span class="chip on" data-k="mode" data-v="">Hammasi</span><span class="chip" data-k="mode" data-v="cisd">CISD ✓</span><span class="chip" data-k="mode" data-v="early">Erta CISD</span>
-    <span style="width:10px"></span>
     <span class="chip on" data-k="side" data-v="">BUY+SELL</span><span class="chip" data-k="side" data-v="buy">BUY</span><span class="chip" data-k="side" data-v="sell">SELL</span>
     <span style="width:10px"></span>
     <span class="chip on" data-k="sym" data-v="">Barcha juft</span><span class="chip" data-k="sym" data-v="EUR/USD">EUR/USD</span><span class="chip" data-k="sym" data-v="GBP/USD">GBP/USD</span><span class="chip" data-k="sym" data-v="XAU/USD">XAU/USD</span><span class="chip" data-k="sym" data-v="XAG/USD">XAG/USD</span>
@@ -71,10 +69,10 @@ th{color:var(--mu);font-size:11px;font-weight:600;position:sticky;top:0;backgrou
     <span class="chip" data-k="smt" data-v="1">Faqat SMT ✓</span>
   </div>
   <h2>FAOL SIGNALLAR</h2><div class="cards" id="cards"></div>
-  <h2>KUTILAYOTGAN SWEEPLAR (C1 ichiga qaytgan, CISD kutilmoqda)</h2><div class="cards" id="pend"></div>
+  <h2>KUTILAYOTGAN SWEEPLAR (C2 / CISD kutilmoqda)</h2><div class="cards" id="pend"></div>
   <h2>TARIX (TP / SL / BE)</h2>
   <div class="tw"><table><thead><tr><th>Vaqt</th><th>Symbol</th><th>Tur</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th><th>RR</th><th>Natija</th><th>R</th><th>Yopilgan</th></tr></thead><tbody id="hist"></tbody></table></div>
-  <div class="foot2"><b>CISD ✓</b> = H4 sham C1 ichiga yopilgandan keyin M15 CISD tasdiqlangan. <b>Erta CISD</b> = H4 hali yopilmagan paytda CISD (xavfliroq). <b>SMT ✓</b> = juft aktiv C1 ekstremumini olmagan (EURUSD↔GBPUSD, XAU↔XAG). Entry — CISD yopilishi, SL — C2 ekstremumi, TP — TTFM proyeksiya −2. 1R da SL entryga suriladi (BE). Vaqtlar Toshkent (UTC+5). Ma'lumot har 15 daqiqada yangilanadi; bu moliyaviy maslahat emas.</div>
+  <div class="foot2">Signal tartibi: H4 sweep → H4 sham C1 ichiga yopiladi (C2) → M15 CISD. <b>SMT ✓</b> = juft aktiv C1 ekstremumini olmagan (EURUSD↔GBPUSD, XAU↔XAG). Entry — CISD yopilishi, SL — C2 ekstremumi, TP — TTFM proyeksiya −2. 1R da SL entryga suriladi (BE). Vaqtlar Toshkent (UTC+5). Ma'lumot har 15 daqiqada yangilanadi; bu moliyaviy maslahat emas.</div>
 </main>
 <div class="toast" id="toast"></div>
 <script>

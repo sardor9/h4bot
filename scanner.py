@@ -1,4 +1,4 @@
-"""TTFM°-style scanner: H4 sweep (C2) + M15 CISD (+ SMT). Runs on GitHub Actions -> Telegram + docs/signals.json"""
+"""TTFM°-style scanner: H4 sweep -> H4 C2 close -> M15 CISD (+ SMT). Runs on GitHub Actions -> Telegram + docs/signals.json"""
 import os, json, time, random
 from datetime import datetime, timezone
 import numpy as np, requests, pandas as pd
@@ -69,21 +69,20 @@ class Htf:
         s.h = s.l = s.c = None
         s.bullc = s.bullb = s.bearc = s.bearb = None
         s.bullhit = s.bearhit = False
-        s.bullhitb = s.bearhitb = None
 
     def update(s, i, o, h, l, c, bsO, bsB, usO, usB):
         s.c = c
         if s.l is None or l < s.l:                       # new low -> CISD = open of the bearish delivery series
-            s.l, s.bullc, s.bullb, s.bullhit, s.bullhitb = l, bsO, bsB, False, None
+            s.l, s.bullc, s.bullb, s.bullhit = l, bsO, bsB, False
         if s.h is None or h > s.h:                       # new high -> CISD = open of the bullish delivery series
-            s.h, s.bearc, s.bearb, s.bearhit, s.bearhitb = h, usO, usB, False, None
+            s.h, s.bearc, s.bearb, s.bearhit = h, usO, usB, False
         if not s.bullhit and s.bullc is not None and c > s.bullc and i > s.bullb:
-            s.bullhit, s.bullhitb = True, i
+            s.bullhit = True
         if not s.bearhit and s.bearc is not None and c < s.bearc and i > s.bearb:
-            s.bearhit, s.bearhitb = True, i
+            s.bearhit = True
 
 def simulate(sym, df, pdf):
-    """Replay all closed M15 bars; return events (sweep / early / cisd / c2 / c2fail / c3)."""
+    """Replay all closed M15 bars; return events (sweep / c2 / c2fail / cisd / c3)."""
     n = len(df)
     if n < 80:
         return []
@@ -117,44 +116,59 @@ def simulate(sym, df, pdf):
         ev.append(dict(kind=kind, sym=sym, side=side, t=str(df.index[j] + M15), h4=str(h4), **k))
 
     closed, cur, setups, watched = [], None, [], set()
+
+    def close_h4(j):
+        """H4 candle `cur` is finished; j = its last M15 bar."""
+        nonlocal setups
+        closed.append(cur)
+        cl = cur
+        for s in setups:                                    # advance older setups
+            bull = s["side"] == "buy"
+            if s["state"] == "C2":
+                eq = (cl.h + cl.l) / 2
+                exp = cl.c > s["c2hi"] if bull else cl.c < s["c2lo"]
+                if s["cisd_done"] and exp:
+                    s["state"] = "C3"
+                    add("c3", s["side"], j, s["h4"], lvl=eq)
+                else:
+                    s["state"] = "DONE"                     # CISD window = the one H4 candle after C2
+            elif s["state"] == "C3":
+                s["state"] = "DONE"
+        if len(closed) < 3:
+            return
+        c1 = closed[-2]
+        for side in ("buy", "sell"):
+            bull = side == "buy"
+            swept = cl.l < c1.l if bull else cl.h > c1.h
+            back = cl.c > c1.l if bull else cl.c < c1.h
+            if not swept:
+                continue
+            if not back:                                    # swept but closed beyond C1 -> no C2
+                add("c2fail", side, j, cl.key)
+                continue
+            s = dict(side=side, state="C2", h4=cl.key,
+                     c2ext=cl.l if bull else cl.h, c2hi=cl.h, c2lo=cl.l,
+                     cisd_lvl=cl.bullc if bull else cl.bearc, cisd_done=False,
+                     smt=smt(side, cl.key, c1.key, df.index[j]))
+            setups.append(s)
+            # CISD already happened inside C2 and price still holds beyond it -> signal at the C2 close
+            hit = cl.bullhit if bull else cl.bearhit
+            holds = hit and ((C[j] > s["cisd_lvl"]) if bull else (C[j] < s["cisd_lvl"]))
+            add("c2", side, j, cl.key, cisd=bool(holds), smt=s["smt"])
+            if holds:
+                s["cisd_done"] = True
+                add("cisd", side, j, cl.key, entry=C[j], sl=s["c2ext"], cisd=s["cisd_lvl"],
+                    smt=s["smt"], atr=atr[j])
+        setups = setups[-6:]
+
     for i in range(n):
         if cur is None or keys[i] != cur.key:
-            if cur is not None:
-                closed.append(cur)
-                cl = cur
-                for s in setups:                          # advance at the H4 close
-                    bull = s["side"] == "buy"
-                    if s["state"] == "C2":
-                        s["c3eq"] = (cl.h + cl.l) / 2
-                        exp = cl.c > s["c2hi"] if bull else cl.c < s["c2lo"]
-                        if s["cisd_done"] and exp:
-                            s["state"] = "C3"
-                            add("c3", s["side"], i - 1, s["h4"], lvl=s["c3eq"])
-                        else:
-                            s["state"] = "CONSOL"
-                    elif s["state"] == "C3":
-                        s["state"] = "DONE"
-                if len(closed) >= 3:
-                    c1 = closed[-2]
-                    for side in ("buy", "sell"):
-                        bull = side == "buy"
-                        swept = cl.l < c1.l if bull else cl.h > c1.h
-                        back = cl.c > c1.l if bull else cl.c < c1.h
-                        if swept and back:                 # valid C2
-                            setups.append(dict(
-                                side=side, state="C2", h4=cl.key, c3eq=None,
-                                c2ext=cl.l if bull else cl.h, c2hi=cl.h, c2lo=cl.l,
-                                cisd_lvl=cl.bullc if bull else cl.bearc,
-                                cisd_done=bool(cl.bullhit if bull else cl.bearhit),
-                                smt=smt(side, cl.key, c1.key, df.index[i - 1])))
-                            add("c2", side, i - 1, cl.key, cisd=setups[-1]["cisd_done"], smt=setups[-1]["smt"])
-                        elif swept:                         # swept but closed beyond C1 -> no C2
-                            add("c2fail", side, i - 1, cl.key)
-                    setups = setups[-6:]
+            if cur is not None and (not closed or closed[-1] is not cur):
+                close_h4(i - 1)                             # fallback when the last M15 bar is missing
             cur = Htf(keys[i], O[i])
         cur.update(i, O[i], H[i], L[i], C[i], bsO[i], bsB[i], usO[i], usB[i])
 
-        for s in setups:                                    # tick (after C2 closed)
+        for s in setups:                                    # M15 ticks after C2 closed
             bull = s["side"] == "buy"
             if s["state"] == "C2":
                 if (L[i] < s["c2ext"]) if bull else (H[i] > s["c2ext"]):
@@ -163,25 +177,20 @@ def simulate(sym, df, pdf):
                     s["cisd_done"] = True
                     add("cisd", s["side"], i, s["h4"], entry=C[i], sl=s["c2ext"], cisd=s["cisd_lvl"],
                         smt=s["smt"], atr=atr[i])
-            elif s["state"] == "C3":
-                if s["c3eq"] is not None and ((L[i] < s["c3eq"]) if bull else (H[i] > s["c3eq"])):
-                    s["state"] = "FAILED"
 
-        if len(closed) >= 2:                                # C2 forming: sweep + early CISD
+        if len(closed) >= 2:                                # C2 forming: sweep notice only, no signal
             pv = closed[-1]
             for side in ("buy", "sell"):
                 bull = side == "buy"
                 swept = cur.l < pv.l if bull else cur.h > pv.h
                 inside = C[i] > pv.l if bull else C[i] < pv.h
-                if not (swept and inside):
-                    continue
-                sm = smt(side, cur.key, pv.key, df.index[i])
-                if (side, cur.key) not in watched:
+                if swept and inside and (side, cur.key) not in watched:
                     watched.add((side, cur.key))
-                    add("sweep", side, i, cur.key, lvl=pv.l if bull else pv.h, smt=sm)
-                if (cur.bullhit and cur.bullhitb == i) if bull else (cur.bearhit and cur.bearhitb == i):
-                    add("early", side, i, cur.key, entry=C[i], sl=cur.l if bull else cur.h,
-                        cisd=cur.bullc if bull else cur.bearc, smt=sm, atr=atr[i])
+                    add("sweep", side, i, cur.key, lvl=pv.l if bull else pv.h,
+                        smt=smt(side, cur.key, pv.key, df.index[i]))
+
+        if h4_key(df.index[i:i + 1] + M15)[0] != cur.key:   # last M15 bar of this H4 -> close it now
+            close_h4(i)
     return ev
 
 # ---------------------------------------------------------------- tracking
@@ -264,10 +273,9 @@ def make_signal(e, tdo=None):
     if (tp - entry if bull else entry - tp) <= 0:
         return None
     tdo_ok = None if tdo is None else (sl < tdo if bull else sl > tdo)
-    return dict(id=f"{e['sym']}|{e['side']}|{e['h4']}|{e['t']}", sym=e["sym"], side=e["side"], mode=e["kind"],
-                conf=True if e["kind"] == "cisd" else None, tdo_ok=tdo_ok,
-                entry=entry, sl=sl, sl_cur=sl, tp=tp, rng=rng, cisd=cisd, smt=e["smt"], t=e["t"], h4=e["h4"],
-                status="active", checked=e["t"])
+    return dict(id=f"{e['sym']}|{e['side']}|{e['h4']}|{e['t']}", sym=e["sym"], side=e["side"], mode="cisd",
+                tdo_ok=tdo_ok, entry=entry, sl=sl, sl_cur=sl, tp=tp, rng=rng, cisd=cisd, smt=e["smt"],
+                t=e["t"], h4=e["h4"], status="active", checked=e["t"])
 
 def main():
     now = datetime.now(timezone.utc)
@@ -276,13 +284,9 @@ def main():
     st = json.load(open(FILE))
     if st.get("v") != 2:                                  # new schema -> start clean
         st = dict(v=2, signals=[], pending=[], seen=[], last_beat=st.get("last_beat", ""), updated="")
-    sigs = {s["id"]: s for s in st["signals"]}
+    sigs = {s["id"]: s for s in st["signals"] if s.get("mode") != "early"}   # drop old early-CISD signals
     pend = {p["id"]: p for p in st["pending"]}
     seen = list(st.get("seen", []))
-    for s in sigs.values():                               # H4-close verdict for older signals (from seen log)
-        if "conf" not in s:
-            base = f"{s['sym']}|{s['side']}|{s['h4']}"
-            s["conf"] = True if s["mode"] == "cisd" or "c2|" + base in seen else False if "c2fail|" + base in seen else None
     dfs, errs, last_err = {}, [], st.get("last_err", "")
     for sym in SYMBOLS:
         try:
@@ -298,26 +302,27 @@ def main():
         for s in [s for s in sigs.values() if s["sym"] == sym and s["status"] == "active"]:
             if monitor(df, s):
                 icon = {"tp": "✅ TP", "sl": "❌ SL", "be": "➖ BE"}[s["status"]]
-                tg(f"{icon} <b>NATIJA</b>\n{'🟢' if s['side'] == 'buy' else '🔴'} <b>{s['side'].upper()} · {sym}</b> ({s['mode']})\n"
+                tg(f"{icon} <b>NATIJA</b>\n{'🟢' if s['side'] == 'buy' else '🔴'} <b>{s['side'].upper()} · {sym}</b>\n"
                    f"{LINE}\nEntry {fmt(sym, s['entry'])} · {tk(s['t'])} (Toshkent)\n"
                    f"Yopildi: {tk(s['closed'])}\n{htag(sym, 'natija')}", sym)
         for e in simulate(sym, df, dfs.get(PAIR[sym])):
             age = age_min(e["t"])
-            if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("early", "cisd", "c2", "c2fail")):
+            if age > LOOKBACK_MIN or (age > FRESH_MIN and e["kind"] not in ("cisd", "c2", "c2fail")):
                 continue
             late = age > FRESH_MIN                      # bot was offline -> catch up
             side, h4, kind = e["side"], e["h4"], e["kind"]
-            eid = "|".join([kind, sym, side, h4] + ([e["t"]] if kind in ("early", "cisd") else []))
+            key = f"{sym}|{side}|{h4}"
+            eid = "|".join([kind, key] + ([e["t"]] if kind == "cisd" else []))
             if eid in seen:
                 continue
             seen.append(eid)
             if kind == "sweep":
-                pend[f"{sym}|{side}|{h4}"] = dict(id=f"{sym}|{side}|{h4}", sym=sym, side=side, level=e["lvl"],
-                                                  t=e["t"], h4=h4, smt=e["smt"])
+                pend[key] = dict(id=key, sym=sym, side=side, level=e["lvl"], t=e["t"], h4=h4, smt=e["smt"])
                 tg(f"{hd('👀', 'SWEEP (H4)', sym, side)}\n{LINE}\nLevel {fmt(sym, e['lvl'])}\n"
-                   f"SMT: {smt_txt(sym, e['smt'])}\nCISD kutilmoqda\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'sweep')}",
+                   f"SMT: {smt_txt(sym, e['smt'])}\nH4 yopilishi (C2) kutilmoqda\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'sweep')}",
                    sym, silent=True)
-            elif kind in ("early", "cisd"):
+            elif kind == "cisd":
+                pend.pop(key, None)
                 if any(x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["status"] == "active" for x in sigs.values()):
                     continue
                 if REQUIRE_SMT and e["smt"] is not True:
@@ -331,31 +336,19 @@ def main():
                 bull = side == "buy"
                 proj = " · ".join(f"-{k:g}: {fmt(sym, sg['cisd'] + (k if bull else -k) * sg['rng'])}" for k in LEVELS)
                 rr = abs(sg["tp"] - sg["entry"]) / abs(sg["entry"] - sg["sl"])
-                tag = "⚠️ ERTA CISD (H4 yopilishini kut, tasdiq/bekor xabari keladi)" if kind == "early" else "✅ CISD (C2 yopilgan)"
+                tag = "✅ Sweep → C2 → CISD"
                 if late:
                     tag += f"\n⏱ {int(age)} daqiqa oldin shakllangan (bot kech ishladi). Hozirgi narx: {fmt(sym, df.close.iloc[-1])}"
                 tg(f"{hd('🚨', 'SIGNAL', sym, side)}\n{tag}\nSMT: {smt_txt(sym, sg['smt'])} · TDO: {tdo_txt(sg['tdo_ok'])}\n{LINE}\n"
                    f"Entry <code>{fmt(sym, sg['entry'])}</code>\nSL <code>{fmt(sym, sg['sl'])}</code>\n"
                    f"TP <code>{fmt(sym, sg['tp'])}</code> (RR {rr:.1f})\n{LINE}\n"
                    f"Proyeksiya: {proj}\n🕐 {tk(sg['t'])} (Toshkent)\n{htag(sym, 'signal')}", sym)
-            elif kind in ("c2", "c2fail"):
-                ok = kind == "c2"
-                mine = [x for x in sigs.values() if x["sym"] == sym and x["side"] == side and x["h4"] == h4 and x["mode"] == "early"]
-                px = fmt(sym, df.close.iloc[-1])
-                for x in mine:
-                    x["conf"] = ok                      # H4 closed back inside C1 (True) or beyond it (False)
-                    if x["status"] != "active":
-                        continue
-                    lv = f"Entry {fmt(sym, x['entry'])} · SL {fmt(sym, x['sl_cur'])} · TP {fmt(sym, x['tp'])}\nHozirgi narx: {px}\n"
-                    if ok:
-                        tg(f"{hd('✅', 'H4 TASDIQLADI', sym, side)}\nErta CISD tasdiqlandi: H4 sham C1 ichiga yopildi.\n{LINE}\n"
-                           f"{lv}🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'tasdiq')}", sym)
-                    else:
-                        tg(f"{hd('❌', 'H4 BEKOR QILDI', sym, side)}\nH4 sham C1 ichiga yopilmadi, erta CISD asosi yo'q. "
-                           f"Pozitsiyani yop yoki qayta ko'r!\n{LINE}\n{lv}🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'bekor')}", sym)
-                if ok and INFO_MSGS and not late:
-                    tg(f"{hd('✅', 'C2 shakllandi', sym, side)}\nCISD: {'✅' if e['cisd'] else 'kutilmoqda'} · "
-                       f"SMT: {smt_txt(sym, e['smt'])}\n🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2')}", sym, silent=True)
+            elif kind == "c2fail":
+                pend.pop(key, None)                     # no C2 -> nothing to wait for
+            elif kind == "c2":
+                if INFO_MSGS and not late and not e["cisd"]:   # if CISD is already there, the SIGNAL is enough
+                    tg(f"{hd('✅', 'C2 shakllandi', sym, side)}\nM15 CISD kutilmoqda · SMT: {smt_txt(sym, e['smt'])}\n"
+                       f"🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c2')}", sym, silent=True)
             elif INFO_MSGS and kind == "c3":
                 tg(f"{hd('🎯', 'C3 shakllandi', sym, side)}\nC4 T-Spot (C3 EQ): {fmt(sym, e['lvl'])}\n"
                    f"🕐 {tk(e['t'])} (Toshkent)\n{htag(sym, 'c3')}", sym, silent=True)

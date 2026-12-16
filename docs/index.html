@@ -56,7 +56,7 @@ th{color:var(--mu);font-size:11px;font-weight:600;position:sticky;top:0;backgrou
   <div class="brand"><i>●</i> H4 <u>◆</u> SWEEP SIGNALS</div>
   <div class="st"><span class="dot" id="sd"></span><span id="stx">—</span></div>
   <div class="sp"></div>
-  <button id="bRef">↻ Yangilash</button><button id="bExp">📤 Tahlil</button>
+  <button id="bRef">↻ Yangilash</button><button id="bExp">📤 Tahlil</button><button id="bClr">🗑 Tarixni tozalash</button>
 </div>
 <div class="tape"><div class="in" id="tape">yuklanmoqda…</div></div>
 <main>
@@ -114,5 +114,6 @@ async function load(){try{const r=await fetch("signals.json?"+Date.now());D=awai
 document.addEventListener("click",e=>{const c=e.target.closest(".chip");if(c){const k=c.dataset.k;F[k]=(k==="smt"&&c.classList.contains("on"))?"":c.dataset.v;document.querySelectorAll(`.chip[data-k=${k}]`).forEach(x=>x.classList.toggle("on",x.dataset.v===F[k]&&(k!=="smt"||F.smt)));if(k==="smt"&&!F.smt)c.classList.remove("on");render();return}
   const g=e.target.closest(".g div[data-c]");if(g){navigator.clipboard&&navigator.clipboard.writeText(g.dataset.c);toast("Nusxalandi: "+g.dataset.c)}});
 $("#bRef").onclick=load;$("#bExp").onclick=()=>{const t=report();navigator.clipboard&&navigator.clipboard.writeText(t);toast("Tahlil nusxalandi");console.log(t)};
+$("#bClr").onclick=()=>{toast("GitHub: Run workflow → reset ni belgilang");setTimeout(()=>location.href="https://github.com/sardor9/h4bot/actions/workflows/scan.yml",1400)};
 load();setInterval(load,6e4);
 </script></body></html>
